@@ -1,11 +1,10 @@
 const IncomingWebhook = require('@slack/client').IncomingWebhook;
 const AWS = require('aws-sdk');
-const request = require('request');
 const mlbApi = require("./mlb-api");
 
 var MlbMonitor = function () {};
 
-MlbMonitor.checkForChanges = function(callback) {
+MlbMonitor.checkForChanges = async function() {
     // Pick up the settings from env
     const s3AccessKeyID = process.env.S3ACCESSKEYID;
     const s3SecretAccessKey = process.env.S3SECRETACCESSKEY;
@@ -22,71 +21,63 @@ MlbMonitor.checkForChanges = function(callback) {
     AWS.config.update(awsConfig);
     const s3Client = new AWS.S3();
 
-    // Try to get data file
-    var params = {
+    const params = {
         Bucket: s3DataBucket,
         Key: s3DataFile
     };
 
-    var lastID = "";
+    let lastID = "";
+    let data;
+    try {
+        data = await s3Client.getObject(params).promise();
+    } catch (error) {
+        console.log("Error fetching data file from S3: " + error);
+        // No data file so start without a saved ID.
+    }
+    if (data) {
+        const buffer = Buffer.from(data.Body);
+        const json = buffer.toString("utf8");
+        const dataFile = JSON.parse(json);
+        lastID = dataFile.id;
+    }
 
-    s3Client.getObject(params, function(err, data) {
-        if (err) {
-            console.log("Error fetching data file from S3: " + err);
-            // No data file so start at random date for now
-            lastID = "";
-        } else {
-            var buffer = Buffer.from(data.Body);
-            var json = buffer.toString("utf8");
-            var dataFile = JSON.parse(json);
-            lastID = dataFile.id;           
-        }
+    console.log("Last ID: " + lastID);
+    let gameDetails;
+    try {
+        gameDetails = await mlbApi.findCondensedGameFromYouTube(team.toLowerCase());
+    } catch (error) {
+        console.log("Error: " + error);
+        throw new Error("Error finding condensed game");
+    }
 
-        console.log("Last ID: " + lastID);
+    const responseData = gameDetails == null ? {} : gameDetails;
+    console.log("Results: " + JSON.stringify(responseData));
+    if (!responseData.title || !responseData.id || !responseData.url || responseData.id === lastID) {
+        return "No updates";
+    }
 
-        mlbApi.findCondensedGameFromYouTube(team.toLowerCase(), function(gameDetails, error){
-            if (error) {
-                console.log("Error: " + error);
-                callback("Error finding condensed game");
-            } else {
-                const responseData = gameDetails == null ? {} : gameDetails;
-                console.log("Results: " + JSON.stringify(responseData));
+    // Wait for Slack before the async Lambda handler completes.
+    const message = responseData.title + "\n" + responseData.url;
+    try {
+        const result = await slackWebHook.send(message);
+        console.log('Message sent: ', result);
+    } catch (error) {
+        // Preserve the existing behavior of logging Slack errors and saving.
+        console.log('Error:', error);
+    }
 
-                // If we have a full set of data, save it and send the Slack message unless the ID matches the last one
-                if (responseData.title && responseData.id && responseData.url && responseData.id !== lastID) {
-                    // Send Slack message
-                    const message = responseData.title + "\n" + responseData.url;
-                    sendSlackMessage(slackWebHook, message);
-
-                    s3Client.putObject({
-                        Bucket: s3DataBucket,
-                        Key: s3DataFile,
-                        ACL: 'private',
-                        ContentType: 'application/json',
-                        Body: JSON.stringify(responseData)
-                    }, function(err, data) { 
-                        if (err) {
-                            callback(null, "Updated but not saved");
-                        } else {
-                            callback(null, "Updated");                            
-                        }
-                    });
-                } else {
-                    callback(null, "No updates");
-                }
-            }
-        });
-    });
+    try {
+        await s3Client.putObject({
+            Bucket: s3DataBucket,
+            Key: s3DataFile,
+            ACL: 'private',
+            ContentType: 'application/json',
+            Body: JSON.stringify(responseData)
+        }).promise();
+        return "Updated";
+    } catch (error) {
+        return "Updated but not saved";
+    }
 };
-
-function sendSlackMessage(slackWebHook, message) {
-    slackWebHook.send(message, function(err, res) {
-        if (err) {
-            console.log('Error:', err);
-        } else {
-            console.log('Message sent: ', res);
-        }
-    });
-}
 
 module.exports = MlbMonitor;

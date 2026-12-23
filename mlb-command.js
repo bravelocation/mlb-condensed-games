@@ -8,13 +8,9 @@ if (process.argv.length < 3) {
 
 const teamName = process.argv[2].toLowerCase();
 
-mlbApi.findCondensedGameFromYouTube(teamName, function(gameDetails, error){
-    if (error) {
-        console.log("ERROR:"  + error);
-    } else {
+mlbApi.findCondensedGameFromYouTube(teamName)
+    .then(gameDetails => {
         const responseData = gameDetails == null ? {} : gameDetails;
-
         console.log("Game details: " + JSON.stringify(responseData));
-    }
-});
-
+    })
+    .catch(error => console.log("ERROR:" + error));

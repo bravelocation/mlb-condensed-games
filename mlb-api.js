@@ -3,55 +3,49 @@ const xml2js = require('xml2js');
 
 var MlbAPI = function () {};
 
-MlbAPI.findCondensedGameFromYouTube = function (teamName, callback) {
+MlbAPI.findCondensedGameFromYouTube = async function (teamName) {
     const channelID = 'UCoLrcjPV5PbUrUyXq5mjc_A';
     const url = 'https://www.youtube.com/feeds/videos.xml?channel_id=' + channelID;
 
-    // Fetch the RSS feed from url
-    request(
-        {
-            uri: url, 
-            method: "GET", 
-            timeout: 5000, 
-            followRedirect: false
-        }, 
-        function(error, response, body) {
-            if (error) {
-                callback(null, error);
-                return;
-            }
-
-            // Parse the XML
-            xml2js.parseString(body, function (err, result) {
-                if (err) {
-                    callback(null, err);
+    // Fetch the RSS feed from url.
+    const body = await new Promise((resolve, reject) => {
+        request(
+            {
+                uri: url,
+                method: "GET",
+                timeout: 5000,
+                followRedirect: false
+            },
+            function(error, response, body) {
+                if (error) {
+                    reject(error);
                     return;
                 }
+                resolve(body);
+            }
+        );
+    });
 
-                // Find the first video that matches the team name
-                const entries = result.feed.entry;
+    const result = await xml2js.parseStringPromise(body);
 
-                for (var i = 0; i < entries.length; i++) {
-                    const entry = entries[i];
-                    const title = entry.title[0];
-                    const videoUrl = entry.link[0].$.href;
-                    const id = entry.id[0];
+    // Find the first video that matches the team name.
+    const entries = result.feed.entry || [];
 
-                    if (title.toLowerCase().includes(teamName.toLowerCase()) && title.toLowerCase().includes("mlb") && title.toLowerCase().includes("game highlights")) {
-                        const response = {
-                            title: title,
-                            url: videoUrl,
-                            id: id
-                        };
+    for (const entry of entries) {
+        const title = entry.title[0];
+        const videoUrl = entry.link[0].$.href;
+        const id = entry.id[0];
 
-                        callback(response, null);
-                        return;
-                    }
-                }
+        if (title.toLowerCase().includes(teamName.toLowerCase()) && title.toLowerCase().includes("mlb") && title.toLowerCase().includes("game highlights")) {
+            return {
+                title: title,
+                url: videoUrl,
+                id: id
+            };
+        }
+    }
 
-                callback(null, null);
-            });
-        });
+    return null;
 };
 
 module.exports = MlbAPI;
