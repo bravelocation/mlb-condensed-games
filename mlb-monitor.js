@@ -56,20 +56,20 @@ MlbMonitor.checkForChanges = function(callback) {
                 if (responseData.title && responseData.id && responseData.url && responseData.id !== lastID) {
                     // Send Slack message
                     const message = responseData.title + "\n" + responseData.url;
-                    sendSlackMessage(slackWebHook, message);
-
-                    s3Client.putObject({
-                        Bucket: s3DataBucket,
-                        Key: s3DataFile,
-                        ACL: 'private',
-                        ContentType: 'application/json',
-                        Body: JSON.stringify(responseData)
-                    }, function(err, data) { 
-                        if (err) {
-                            callback(null, "Updated but not saved");
-                        } else {
-                            callback(null, "Updated");                            
-                        }
+                    sendSlackMessage(slackWebHook, message, function() {
+                        s3Client.putObject({
+                            Bucket: s3DataBucket,
+                            Key: s3DataFile,
+                            ACL: 'private',
+                            ContentType: 'application/json',
+                            Body: JSON.stringify(responseData)
+                        }, function(err, data) { 
+                            if (err) {
+                                callback(null, "Updated but not saved");
+                            } else {
+                                callback(null, "Updated");                            
+                            }
+                        });
                     });
                 } else {
                     callback(null, "No updates");
@@ -79,13 +79,14 @@ MlbMonitor.checkForChanges = function(callback) {
     });
 };
 
-function sendSlackMessage(slackWebHook, message) {
+function sendSlackMessage(slackWebHook, message, callback) {
     slackWebHook.send(message, function(err, res) {
         if (err) {
             console.log('Error:', err);
         } else {
             console.log('Message sent: ', res);
         }
+        if (callback) callback();
     });
 }
 
