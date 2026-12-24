@@ -5,12 +5,6 @@ A few functions to look for MLB Condensed Games from their YouTube channel at ht
 1. lambdaCondensedGame.js - Checks whether a matching MLB highlights video is available for a given team
 2. lambdaMonitor.js - Checks for newly posted matching highlights and sends a Slack message with the link
 
-## Node.js runtime
-
-Both Lambda entry points use async handlers compatible with Node.js 26. Run `npm ci` under Node.js 26 and include the source files and production dependencies in the deployment package. Run `npm test` to exercise the handlers with mocked external services.
-
-When updating the Lambda configuration, select Node.js 26.x (`nodejs26.x`) for both functions, retaining their handler names (`lambdaCondensedGame.handler` and `lambdaMonitor.handler`). Runtime configuration is managed outside this repository.
-
 ## Condensed Game function
 
 This function reads from the POSTed JSON formatted like:

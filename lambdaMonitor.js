@@ -1,5 +1,5 @@
 const mlbMonitor = require("./mlb-monitor");
 
-exports.handler = async function(event) {
-    return mlbMonitor.checkForChanges();
+exports.handler = function(event, context, callback) {
+    mlbMonitor.checkForChanges(callback);
 };
